@@ -19,6 +19,11 @@ constexpr std::uint64_t kPcmBytesPerSec = 48000ull * 2ull * 2ull;
 } // namespace
 
 struct OnlineRadioSource::Pipe {
+    struct MetadataEvent {
+        std::uint64_t pcm_offset;
+        std::string artist;
+        std::string title;
+    };
     worker::WorkerClient* worker = nullptr;
     uint32_t pipeline_id = 0;
 
@@ -28,6 +33,9 @@ struct OnlineRadioSource::Pipe {
     HANDLE stderr_pipe = nullptr;
     std::string stderr_buf;
     std::uint64_t bytes_written = 0;
+    std::string received_artist;
+    std::string received_title;
+    std::deque<MetadataEvent> metadata;
     bool ended = false;
 
     ~Pipe() {
@@ -305,21 +313,22 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
             return false;
         };
 
-        // commit metadata, logging only on an actual change
+        // The log and PCM are separate pipes. The queued PCM visible here
+        // provides an approximate boundary; FFmpeg does not expose the exact
+        // sample position of its ICY log messages.
         const auto apply_meta = [&](const std::string& artist, const std::string& title,
                                     const char* kind) {
-            if (current_artist_ == artist && current_title_ == title) return;
-            current_artist_ = artist;
-            current_title_  = title;
-            if (!title.empty()) {
-                std::string entry = artist.empty() ? title : artist + " — " + title;
-                if (song_history_.empty() || song_history_.front() != entry) {
-                    song_history_.push_front(std::move(entry));
-                    if (song_history_.size() > 12) song_history_.pop_back();
-                }
-            }
-            log::info("[online_radio] Metadata Update ({}): {} - {}", kind, current_artist_,
-                      current_title_);
+            if (p->received_artist == artist && p->received_title == title) return;
+            p->received_artist = artist;
+            p->received_title = title;
+            DWORD queued = 0;
+            if (p->read_pipe) PeekNamedPipe(p->read_pipe, nullptr, 0, nullptr, &queued, nullptr);
+            auto offset = p->bytes_written + (queued & ~DWORD{3});
+            if (!p->metadata.empty()) offset = std::max(offset, p->metadata.back().pcm_offset);
+            p->metadata.push_back({offset, artist, title});
+            if (p->metadata.size() > 256) p->metadata.pop_front();
+            log::info("[online_radio] Metadata received ({}): {} - {} at approximate PCM byte {}",
+                      kind, artist, title, offset);
         };
 
         size_t newline_pos;
@@ -377,11 +386,11 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
                 apply_meta(artist, title, "Tag");
             } else if (key == "title" || key == "tit2") {
                 // keep any artist already parsed when this tag has no "Artist - Title" form
-                std::string artist = current_artist_, title;
+                std::string artist = p->received_artist, title;
                 split_dash(raw, artist, title);
                 apply_meta(artist, title, "Tag");
             } else if (key == "artist" || key == "tpe1") {
-                apply_meta(raw, current_title_, "Tag");
+                apply_meta(raw, p->received_title, "Tag");
             }
         }
 
@@ -391,13 +400,29 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
         }
     }
 
-    if (!p->read_pipe) return;
-
     const auto update_position = [&] {
         const std::size_t r        = ring.readable();
         const std::uint64_t played = p->bytes_written > r ? p->bytes_written - r : 0;
         position_ms_.store(played * 1000ull / kPcmBytesPerSec, std::memory_order_release);
+        while (!p->metadata.empty() && p->metadata.front().pcm_offset <= played) {
+            auto event = std::move(p->metadata.front());
+            p->metadata.pop_front();
+            current_artist_ = std::move(event.artist);
+            current_title_ = std::move(event.title);
+            if (!current_title_.empty()) {
+                std::string entry = current_artist_.empty() ? current_title_ : current_artist_ + " — " + current_title_;
+                if (song_history_.empty() || song_history_.front() != entry) {
+                    song_history_.push_front(std::move(entry));
+                    if (song_history_.size() > 12) song_history_.pop_back();
+                }
+            }
+        }
     };
+
+    if (!p->read_pipe) {
+        update_position();
+        return;
+    }
 
     if (p->ended) {
         update_position();
