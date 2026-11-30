@@ -1103,9 +1103,12 @@ struct HttpServer::Impl {
             if (!s) return fail(404, "unknown source");
             const bool is_active = (s == mgr.active());
             if (act == "play") {
+                if (is_active && name == "online_radio") s->pause();
+                if (is_active) mgr.ring().drain();
                 s->play();
             } else if (act == "pause") {
                 s->pause();
+                if (is_active) mgr.ring().drain();
             } else if (act == "stop") {
                 s->stop();
                 if (is_active) mgr.ring().drain();

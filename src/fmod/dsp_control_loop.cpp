@@ -568,8 +568,10 @@ void ControlLoop::run_playback_state_machines(time_point now) noexcept {
         auto state = active->playback_state();
         if (state == PlaybackState::playing || state == PlaybackState::buffering) {
             active->pause();
+            ring.drain();
             log::info("[ctrl] Hotkey triggered: paused playback");
         } else {
+            ring.drain();
             active->play();
             log::info("[ctrl] Hotkey triggered: resumed playback");
         }
