@@ -24,6 +24,7 @@ std::unique_ptr<IAudioSource> AudioSourceManager::unregister_source(std::string_
     if (active_.load(std::memory_order_acquire) == removed.get()) {
         removed->pause();
         ring_.drain();
+        ring_.set_hold(false);
         active_.store(nullptr, std::memory_order_release);
     }
     log::info("[mgr] unregistered source '{}'", removed->name());
@@ -45,6 +46,7 @@ bool AudioSourceManager::switch_to(std::string_view name) {
         prev->stop();
     }
     ring_.drain();
+    ring_.set_hold(false);
     next->play();
     active_.store(next, std::memory_order_release);
     log::info("[mgr] active source = '{}'", next->name());

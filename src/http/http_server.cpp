@@ -244,6 +244,7 @@ json config_to_json(const Config& c) {
          {"online_radio",
          json{
              {"enabled", c.online_radio.enabled},
+             {"prebuffer_seconds", c.online_radio.prebuffer_seconds},
              {"default_station_index", c.online_radio.default_station_index},
              {"stations", [&c]() {
                   json arr = json::array();
@@ -393,6 +394,9 @@ void apply_patch(Config& c, const json& j) {
     }
     if (auto it = j.find("online_radio"); it != j.end()) {
         c.online_radio.enabled = pull(*it, "enabled", c.online_radio.enabled);
+        c.online_radio.prebuffer_seconds = pull(*it, "prebuffer_seconds", c.online_radio.prebuffer_seconds);
+        if (!std::isfinite(c.online_radio.prebuffer_seconds)) c.online_radio.prebuffer_seconds = 2.0f;
+        c.online_radio.prebuffer_seconds = std::clamp(c.online_radio.prebuffer_seconds, 0.0f, 30.0f);
         c.online_radio.default_station_index = pull(*it, "default_station_index", c.online_radio.default_station_index);
         if (auto st = it->find("stations"); st != it->end() && st->is_array()) {
             c.online_radio.stations.clear();

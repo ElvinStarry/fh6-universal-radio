@@ -105,6 +105,7 @@ struct RadioStation {
 
 struct OnlineRadioConfig {
     bool enabled = true;
+    float prebuffer_seconds = 2.0f;
     std::vector<RadioStation> stations;
     size_t default_station_index = 0;
 };

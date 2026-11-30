@@ -15,7 +15,6 @@ RingBuffer::RingBuffer(std::size_t capacity_bytes)
       capacity_{aligned_capacity(capacity_bytes)} {}
 
 std::size_t RingBuffer::readable() const noexcept {
-    if (hold_.load(std::memory_order_acquire)) return 0;
     const auto read = read_pos_.load(std::memory_order_acquire);
     const auto written = write_pos_.load(std::memory_order_acquire);
     return std::min(capacity_, written - read);

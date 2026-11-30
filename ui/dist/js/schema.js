@@ -102,6 +102,7 @@ export const SCHEMA = () => [
         t("online_radio.title"),
         [
             ["enabled", t("schema.online_radio.enabled"), "checkbox"],
+            ["prebuffer_seconds", t("schema.online_radio.prebuffer_seconds"), "number", 0, 30, "any"],
             ["default_station_index", t("schema.online_radio.default_station"), "station-select"],
         ],
     ],

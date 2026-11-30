@@ -1,9 +1,11 @@
 #include "fh6/sources/online_radio_source.hpp"
+#include "fh6/online_radio_timing.hpp"
 #include "fh6/log.hpp"
 #include "fh6/subprocess.hpp"
 
 #include <windows.h>
 #include <algorithm>
+#include <cmath>
 
 namespace fh6::sources {
 
@@ -204,7 +206,6 @@ void OnlineRadioSource::stop_pipe_locked() {
 void OnlineRadioSource::play() {
     std::scoped_lock lk{mu_};
     if (!pipe_) start_pipe_locked();
-    if (pipe_) state_.store(PlaybackState::playing, std::memory_order_release);
 }
 
 void OnlineRadioSource::pause() {
@@ -227,7 +228,6 @@ void OnlineRadioSource::next() {
 
     current_station_idx_ = (current_station_idx_ + 1) % cfg_.stations.size();
     start_pipe_locked();
-    if (pipe_) state_.store(PlaybackState::playing, std::memory_order_release);
 }
 
 void OnlineRadioSource::previous() {
@@ -238,7 +238,6 @@ void OnlineRadioSource::previous() {
     current_station_idx_ =
         (current_station_idx_ == 0 ? cfg_.stations.size() : current_station_idx_) - 1;
     start_pipe_locked();
-    if (pipe_) state_.store(PlaybackState::playing, std::memory_order_release);
 }
 
 TrackInfo OnlineRadioSource::current_track() const {
@@ -272,6 +271,14 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
     std::scoped_lock lk{mu_};
     Pipe* p = pipe_.get();
     if (!p) return;
+
+    const auto target_bytes = std::min<std::size_t>(ring.capacity(),
+        static_cast<std::size_t>(std::ceil(std::clamp(cfg_.prebuffer_seconds, 0.0f, 30.0f) * 48000.0f)) * 4);
+    if (st == PlaybackState::buffering) {
+        const bool ready = target_bytes == 0 || ring.readable() >= target_bytes;
+        ring.set_hold(!ready);
+        if (ready) state_.store(PlaybackState::playing, std::memory_order_release);
+    }
 
     // drain & parse stderr for ICY/ID3 metadata
     if (p->stderr_pipe) {
@@ -402,9 +409,9 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
 
     const auto update_position = [&] {
         const std::size_t r        = ring.readable();
-        const std::uint64_t played = p->bytes_written > r ? p->bytes_written - r : 0;
+        const std::uint64_t played = consumed_pcm_bytes(p->bytes_written, r);
         position_ms_.store(played * 1000ull / kPcmBytesPerSec, std::memory_order_release);
-        while (!p->metadata.empty() && p->metadata.front().pcm_offset <= played) {
+        while (!p->metadata.empty() && metadata_due(p->metadata.front().pcm_offset, played, ring.held())) {
             auto event = std::move(p->metadata.front());
             p->metadata.pop_front();
             current_artist_ = std::move(event.artist);
@@ -434,13 +441,16 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
         p->ended = true;
         CloseHandle(p->read_pipe);
         p->read_pipe = nullptr;
+        ring.set_hold(false);
+        state_.store(PlaybackState::playing, std::memory_order_release);
         return;
     }
 
     // transition back to buffering if the stream starved
     if (avail == 0) {
-        if (state_.load(std::memory_order_acquire) == PlaybackState::playing &&
-            ring.readable() < 16384) {
+        if (target_bytes && state_.load(std::memory_order_acquire) == PlaybackState::playing &&
+            ring.readable() < std::min<std::size_t>(16384, target_bytes / 2)) {
+            ring.set_hold(true);
             state_.store(PlaybackState::buffering, std::memory_order_release);
         }
         update_position();
@@ -462,6 +472,8 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
             p->ended = true;
             CloseHandle(p->read_pipe);
             p->read_pipe = nullptr;
+            ring.set_hold(false);
+            state_.store(PlaybackState::playing, std::memory_order_release);
             return;
         }
 
@@ -475,7 +487,8 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
         avail = avail > got ? avail - got : 0;
 
         if (state_.load(std::memory_order_acquire) == PlaybackState::buffering &&
-            ring.readable() >= std::min<std::size_t>(ring.capacity(), 384 * 1024)) {
+            ring.readable() >= target_bytes) {
+            ring.set_hold(false);
             state_.store(PlaybackState::playing, std::memory_order_release);
         }
     }

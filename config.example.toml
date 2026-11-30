@@ -67,6 +67,7 @@ cache_dir          = 'spotify_cache'   # folder to save the Spotify Connect auth
 
 [online_radio]
 enabled               = true
+prebuffer_seconds     = 2.0 # PCM buffered before playback and after a stall; capped by ring capacity
 default_station_index = 0 # index of radio station in list (0 refers to start of the list)
 
 # you can add as many stations as you want below. name + url are required; the

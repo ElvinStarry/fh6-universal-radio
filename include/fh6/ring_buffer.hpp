@@ -16,6 +16,7 @@ public:
     explicit RingBuffer(std::size_t capacity_bytes);
 
     std::size_t capacity() const noexcept { return capacity_; }
+    // Includes buffered bytes while reads are held.
     std::size_t readable() const noexcept;
     std::size_t writable() const noexcept;
 

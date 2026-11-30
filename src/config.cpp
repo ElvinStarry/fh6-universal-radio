@@ -185,6 +185,10 @@ Config load_config(const std::filesystem::path& path) {
 
     const auto& or_sec       = section(root, "online_radio");
     cfg.online_radio.enabled = pick<bool>(or_sec, "enabled", cfg.online_radio.enabled);
+    const double radio_prebuffer = pick<double>(or_sec, "prebuffer_seconds",
+        static_cast<double>(pick<int>(or_sec, "prebuffer_seconds", 2)));
+    if (std::isfinite(radio_prebuffer))
+        cfg.online_radio.prebuffer_seconds = static_cast<float>(std::clamp(radio_prebuffer, 0.0, 30.0));
     const int station_index =
         pick<int>(or_sec, "default_station_index",
                   static_cast<int>(cfg.online_radio.default_station_index));
@@ -441,6 +445,7 @@ void save_config(const std::filesystem::path& path, const Config& cfg) {
 
     e.header("online_radio");
     e.kv("enabled", cfg.online_radio.enabled);
+    e.kv("prebuffer_seconds", (double)cfg.online_radio.prebuffer_seconds);
     e.kv("default_station_index", (int64_t)cfg.online_radio.default_station_index);
     for (const auto& st : cfg.online_radio.stations) {
         e.array_header("online_radio.stations");

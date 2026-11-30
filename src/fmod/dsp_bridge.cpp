@@ -302,6 +302,11 @@ uint32_t __stdcall DSPBridge::read_callback(void* /*dsp_state*/, float* in_buf, 
     // tail, not the stale floats FMOD handed us.
     std::memset(out_buf, 0, total * sizeof(float));
 
+    if (b->mgr_.ring().held()) {
+        stats();
+        return 0;
+    }
+
     const float gain = b->gain();
     if (gain <= 0.0f) {
         stats();

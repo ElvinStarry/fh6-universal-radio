@@ -20,6 +20,13 @@ int main() {
     for (std::size_t i = 0; i < 1000; ++i) assert(wrapped[i] == input[i + 8000]);
     for (std::size_t i = 0; i < 8000; ++i) assert(wrapped[i + 1000] == input[i]);
     assert(ring.write(input.data(), 4000) == 4000);
+    ring.set_hold(true);
+    assert(ring.readable() == 4000);
+    assert(ring.read(first.data(), 1000) == 0);
+    assert(ring.readable() == 4000);
+    ring.set_hold(false);
+    assert(ring.read(first.data(), 1000) == 1000);
+    assert(ring.readable() == 3000);
     ring.drain();
     assert(ring.readable() == 0);
 }

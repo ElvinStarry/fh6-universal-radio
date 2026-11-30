@@ -296,6 +296,7 @@
   "schema.spotify.cache_dir": "Cache directory",
 
   "schema.online_radio.enabled": "Enable Online Radio",
+  "schema.online_radio.prebuffer_seconds": "Audio prebuffer (seconds; limited by ring buffer size)",
   "schema.online_radio.default_station": "Default station",
 
   "schema.audio": "Audio",

@@ -44,6 +44,15 @@ describe("renderSettings", () => {
 });
 
 describe("collectSettings", () => {
+  it("collects a fractional online radio prebuffer duration", () => {
+    renderSettings(form(), { online_radio: { prebuffer_seconds: 2 } });
+    const input = form().querySelector("#f-online_radio-prebuffer_seconds");
+    expect(input.value).toBe("2");
+    expect(input.step).toBe("any");
+    input.value = "0.5";
+    expect(collectSettings(form()).online_radio.prebuffer_seconds).toBe(0.5);
+  });
+
   it("accepts and collects fractional ring buffer sizes", () => {
     renderSettings(form(), { general: { ring_buffer_mb: 0.5 } });
     const input = form().querySelector("#f-general-ring_buffer_mb");
