@@ -22,6 +22,8 @@
 
 #include <windows.h>
 #include <array>
+#include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
@@ -150,7 +152,9 @@ void run_bridge(HMODULE self) noexcept {
         log::warn("[bridge] some FMOD signatures unresolved -- DSP injection disabled");
     }
 
-    const std::size_t ring_bytes = static_cast<std::size_t>(cfg.general.ring_buffer_mb) << 20;
+    const float ring_mb = std::isfinite(cfg.general.ring_buffer_mb)
+        ? std::clamp(cfg.general.ring_buffer_mb, 1.0f / 256.0f, 64.0f) : 4.0f;
+    const std::size_t ring_bytes = static_cast<std::size_t>(ring_mb * 1048576.0f);
     AudioSourceManager mgr{ring_bytes};
 
     DependencyManager deps{data_dir / "bin"};

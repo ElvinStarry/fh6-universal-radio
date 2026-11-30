@@ -22,6 +22,7 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -337,6 +338,8 @@ void apply_patch(Config& c, const json& j) {
     if (auto it = j.find("general"); it != j.end()) {
         c.general.port            = pull(*it, "port", c.general.port);
         c.general.ring_buffer_mb  = pull(*it, "ring_buffer_mb", c.general.ring_buffer_mb);
+        if (!std::isfinite(c.general.ring_buffer_mb)) c.general.ring_buffer_mb = 4.0f;
+        c.general.ring_buffer_mb = std::clamp(c.general.ring_buffer_mb, 1.0f / 256.0f, 64.0f);
         c.general.default_source  = pull(*it, "default_source", c.general.default_source);
         c.general.fallback_source = pull(*it, "fallback_source", c.general.fallback_source);
         c.general.ffmpeg_path     = pull_path(*it, "ffmpeg_path", c.general.ffmpeg_path);

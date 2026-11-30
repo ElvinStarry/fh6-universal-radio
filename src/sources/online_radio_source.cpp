@@ -450,7 +450,7 @@ void OnlineRadioSource::pump(RingBuffer& ring) {
         avail = avail > got ? avail - got : 0;
 
         if (state_.load(std::memory_order_acquire) == PlaybackState::buffering &&
-            ring.readable() >= 384 * 1024) { // ~2 seconds of pre-buffer
+            ring.readable() >= std::min<std::size_t>(ring.capacity(), 384 * 1024)) {
             state_.store(PlaybackState::playing, std::memory_order_release);
         }
     }

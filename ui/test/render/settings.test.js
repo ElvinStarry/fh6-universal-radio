@@ -44,6 +44,15 @@ describe("renderSettings", () => {
 });
 
 describe("collectSettings", () => {
+  it("accepts and collects fractional ring buffer sizes", () => {
+    renderSettings(form(), { general: { ring_buffer_mb: 0.5 } });
+    const input = form().querySelector("#f-general-ring_buffer_mb");
+    expect(input.value).toBe("0.5");
+    expect(input.step).toBe("any");
+    input.value = "0.25";
+    expect(collectSettings(form()).general.ring_buffer_mb).toBe(0.25);
+  });
+
   it("collects typed values and the full EQ band array", () => {
     renderSettings(form(), {
       general: { port: 8420 },

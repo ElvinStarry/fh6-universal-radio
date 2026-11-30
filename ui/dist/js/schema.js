@@ -55,7 +55,7 @@ export const SCHEMA = () => [
         t("schema.general"),
         [
             ["port", t("schema.general.port"), "number", 1, 65535],
-            ["ring_buffer_mb", t("schema.general.ring_buffer"), "number", 1, 64],
+            ["ring_buffer_mb", t("schema.general.ring_buffer"), "number", 0.00390625, 64, "any"],
             ["default_source", t("schema.general.default_source"), "source-select"],
             ["fallback_source", t("schema.general.fallback_source"), "source-select"],
             ["ffmpeg_path", t("schema.general.ffmpeg_path"), "text"],

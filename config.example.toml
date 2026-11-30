@@ -7,7 +7,7 @@
 
 [general]
 port              = 8420
-ring_buffer_mb    = 4
+ring_buffer_mb    = 4.0               # MiB; supports fractional values, e.g. 0.5; restart to apply
 default_source    = "online_radio"    # local_files | online_radio | youtube_music | jellyfin | external_audio | spotify
 fallback_source   = "local_files"
 ffmpeg_path       = ''                # blank = auto-download to fh6-radio/bin (else `ffmpeg` on PATH); shared by all sources

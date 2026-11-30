@@ -1,7 +1,6 @@
 #pragma once
 
-// SPSC lock-free byte ring with power-of-2 capacity. Producer is the audio
-// source's pump; consumer is FMOD's mixer thread.
+// Single-producer, single-consumer byte ring. The source pumps PCM and FMOD reads it.
 
 #include <atomic>
 #include <cstddef>
@@ -12,7 +11,7 @@ namespace fh6 {
 
 class RingBuffer {
 public:
-    // capacity_bytes is rounded up to the next power of 2 (minimum 4096).
+    // Capacity is rounded up to a complete stereo PCM frame (minimum 4096).
     explicit RingBuffer(std::size_t capacity_bytes);
 
     std::size_t capacity() const noexcept { return capacity_; }
@@ -34,11 +33,10 @@ public:
     bool held() const noexcept { return hold_.load(std::memory_order_acquire); }
 
 private:
-    static std::size_t round_pow2(std::size_t n) noexcept;
+    static std::size_t aligned_capacity(std::size_t n) noexcept;
 
     std::unique_ptr<std::byte[]> data_;
-    std::size_t capacity_; // power of 2
-    std::size_t mask_;     // capacity_ - 1
+    std::size_t capacity_;
     alignas(64) std::atomic<std::size_t> write_pos_{0};
     alignas(64) std::atomic<std::size_t> read_pos_{0};
     alignas(64) std::atomic<bool> hold_{false};

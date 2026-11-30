@@ -36,7 +36,7 @@ struct PlaybackConfig {
 
 struct GeneralConfig {
     uint16_t port               = 8420;
-    uint32_t ring_buffer_mb     = 4;
+    float ring_buffer_mb        = 4.0f;
     std::string default_source  = "online_radio";
     std::string fallback_source = "local_files";
     std::filesystem::path ffmpeg_path; // empty = look up on PATH; shared by all sources

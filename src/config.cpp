@@ -4,6 +4,8 @@
 #include <toml.hpp>
 
 #include <fstream>
+#include <algorithm>
+#include <cmath>
 #include <span>
 #include <system_error>
 
@@ -52,8 +54,10 @@ Config load_config(const std::filesystem::path& path) {
 
     const auto& g    = section(root, "general");
     cfg.general.port = static_cast<uint16_t>(pick<int>(g, "port", cfg.general.port));
-    cfg.general.ring_buffer_mb =
-        static_cast<uint32_t>(pick<int>(g, "ring_buffer_mb", cfg.general.ring_buffer_mb));
+    const double ring_mb = pick<double>(g, "ring_buffer_mb",
+        static_cast<double>(pick<int>(g, "ring_buffer_mb", 4)));
+    if (std::isfinite(ring_mb))
+        cfg.general.ring_buffer_mb = static_cast<float>(std::clamp(ring_mb, 1.0 / 256.0, 64.0));
     cfg.general.default_source = pick<std::string>(g, "default_source", cfg.general.default_source);
     cfg.general.fallback_source =
         pick<std::string>(g, "fallback_source", cfg.general.fallback_source);
@@ -376,7 +380,7 @@ void save_config(const std::filesystem::path& path, const Config& cfg) {
     Emitter e;
     e.header("general");
     e.kv("port", (int64_t)cfg.general.port);
-    e.kv("ring_buffer_mb", (int64_t)cfg.general.ring_buffer_mb);
+    e.kv("ring_buffer_mb", (double)cfg.general.ring_buffer_mb);
     e.kv("default_source", cfg.general.default_source);
     e.kv("fallback_source", cfg.general.fallback_source);
     e.kv_path("ffmpeg_path", cfg.general.ffmpeg_path);
