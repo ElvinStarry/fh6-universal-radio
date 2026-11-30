@@ -1,6 +1,7 @@
 #pragma once
 
-// Single-producer, single-consumer byte ring. The source pumps PCM and FMOD reads it.
+// Byte ring. Producer is the audio source's pump; FMOD and the control loop
+// serialize consumption with a non-blocking guard.
 
 #include <atomic>
 #include <cstddef>
@@ -37,6 +38,7 @@ private:
 
     std::unique_ptr<std::byte[]> data_;
     std::size_t capacity_;
+    std::atomic_flag consumer_ = ATOMIC_FLAG_INIT;
     alignas(64) std::atomic<std::size_t> write_pos_{0};
     alignas(64) std::atomic<std::size_t> read_pos_{0};
     alignas(64) std::atomic<bool> hold_{false};

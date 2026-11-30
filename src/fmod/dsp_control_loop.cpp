@@ -88,6 +88,8 @@ void ControlLoop::run(const std::stop_token& tok) {
     bool texture_was_processing    = false; // track texture state for fast sync
 
     auto next = std::chrono::steady_clock::now();
+    auto last_tick = next;
+    std::chrono::nanoseconds unread_time{0};
     while (!tok.stop_requested()) {
         const auto now = std::chrono::steady_clock::now();
         if (next < now) next = now;
@@ -137,6 +139,28 @@ void ControlLoop::run(const std::stop_token& tok) {
         const bool busy       = active && (active->playback_state() == PlaybackState::playing ||
                                      active->playback_state() == PlaybackState::buffering);
         const std::uint64_t c = bridge_.call_count();
+        // When the game stops calling the mixer, advance live PCM at the
+        // normal sample rate. Wait for several missed ticks to avoid competing
+        // with a normally scheduled callback, then account for the whole gap.
+        if (busy && active->name() != "vanilla_radio" &&
+            (c == prev_calls_ || bridge_.gain() <= 0.0f)) {
+            unread_time += now - last_tick;
+            if (unread_time >= 60ms) {
+                const auto frames = std::chrono::duration_cast<std::chrono::nanoseconds>(unread_time).count()
+                    * 48000 / 1000000000;
+                std::size_t bytes = static_cast<std::size_t>(frames) * 4;
+                unread_time -= std::chrono::nanoseconds(frames * 1000000000 / 48000);
+                std::byte scratch[4096];
+                while (bytes) {
+                    const auto got = bridge_.manager().ring().read(scratch, std::min(bytes, sizeof(scratch)));
+                    if (!got) break;
+                    bytes -= got;
+                }
+            }
+        } else {
+            unread_time = std::chrono::nanoseconds{0};
+        }
+        last_tick = now;
         if (busy && c == prev_calls_) {
             if (++stale_ticks_ >= kStaleTickThreshold) {
                 stale_ticks_ = 0;
